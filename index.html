@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Android Log Analyzer Pro</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js  "></script>
+    <style>
+        .container { 
+            max-width: 1400px; /* 增加最大宽度 */
+            margin: 20px auto; 
+            padding: 10px; /* 减少左右内边距 */
+        }
+        .config-section { border: 1px solid #ddd; padding: 15px; margin-bottom: 20px; }
+        .filter { margin: 10px 0; padding: 10px; background: #f8f9fa; }
+        .disabled-filter { opacity: 0.5; background: #eee; }
+        .sub-rule { margin-left: 30px; border-left: 2px solid #eee; padding: 5px 10px; }
+        .highlight { padding: 2px; border-radius: 3px; }
+        .log-results { font-family: monospace; }
+        .summary { background: #fffbe6; padding: 10px; margin: 10px 0; }
+        .view-toggle { margin: 10px 0; }
+        .progress-bar {
+            width: 100%;
+            background-color: #f3f3f3;
+            height: 20px;
+            border-radius: 4px;
+            margin: 10px 0;
+            display: none;
+        }
+        .progress-fill {
+            height: 100%;
+            background-color: #4CAF50;
+            border-radius: 4px;
+            width: 0%;
+            transition: width 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 12px;
+        }
+        .tab-buttons {
+            margin: 15px 0; /* 增加按钮上下间距 */
+        }
+        .tab-button {
+            padding: 8px 16px;
+            border: none;
+            background-color: #f1f1f1;
+            cursor: pointer;
+        }
+        .tab-button.active {
+            background-color: #ddd;
+            font-weight: bold;
+        }
+        .tab-content {
+            display: none;
+        }
+        .tab-content.active {
+            display: block;
+        }
+        .file-header {
+            background: #eee;
+            padding: 5px;
+            margin: 10px 0 5px 0;
+            font-weight: bold;
+            word-break: break-all; /* 确保长文件名可以换行 */
+        }
+        .summary-item {
+            cursor: pointer;
+            padding: 5px;
+            margin: 2px 0;
+            border-radius: 3px;
+        }
+        .summary-item:hover {
+            background-color: #f0f0f0;
+        }
+        .highlighted-entry {
+            background-color: #ffffd0 !important;
+        }
+        /* 修改文件选择框样式，隐藏默认文件名显示 */
+        .file-input-container {
+            position: relative;
+            margin-bottom: 10px;
+        }
+        #logFiles {
+            color: transparent; /* 隐藏默认的文件名显示 */
+            width: 100%;
+        }
+        #logFiles::-webkit-file-upload-button {
+            visibility: visible;
+            color: black;
+        }
+        /* 确保文件名完整显示 */
+        .file-name {
+            word-break: break-all;
+            margin-top: 5px;
+            color: black;
+        }
+        /* 调整主规则输入框宽度 */
+        .primary-rule input[type="text"]:nth-child(3) {
+            width: 150px; /* 规则名称框变短 */
+            margin-right: 5px;
+        }
+        .primary-rule input[type="text"]:nth-child(4) {
+            width: 350px; /* 规则表达式框变长 */
+            margin-right: 5px;
+        }
+        /* 注释区域样式 */
+        .comment-container {
+            margin-top: 5px;
+            display: none; /* 默认隐藏 */
+        }
+        .comment-input {
+            width: 510px; /* 与前两个输入框总宽度相同 */
+            padding: 5px;
+            margin-left: 45px; /* 与规则名称框对齐 */
+            border: 1px dashed #ccc;
+            background-color: #fffdf0;
+        }
+        .comment-toggle {
+            margin-left: 5px;
+            cursor: pointer;
+            padding: 2px 5px;
+            background-color: #f0f0f0;
+            border: 1px solid #ddd;
+            border-radius: 3px;
+            font-size: 12px;
+        }
+        .comment-toggle:hover {
+            background-color: #e0e0e0;
+        }
+        /* 导入导出按钮样式 */
+        .config-buttons {
+            margin-top: 15px;
+            display: flex;
+            gap: 10px;
+        }
+        .config-buttons button {
+            padding: 8px 16px;
+            background-color: #f1f1f1;
+            border: 1px solid #ddd;
+            cursor: pointer;
+        }
+        .config-buttons button:hover {
+            background-color: #e9e9e9;
+        }
+        /* 隐藏文件输入 */
+        #importInput {
+            display: none;
+        }
+        /* 模态框样式 */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.4);
+        }
+        .modal-content {
+            background-color: #fefefe;
+            margin: 10% auto;
+            padding: 20px;
+            border: 1px solid #888;
+            width: 80%;
+            max-width: 800px;
+        }
+        .close-button {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .close-button:hover {
+            color: black;
+        }
+        #exportArea {
+            width: 100%;
+            height: 300px;
+            margin: 10px 0;
+        }
+        /* 规则摘要中显示注释 */
+        .rule-comment {
+            font-size: 0.9em;
+            color: #666;
+            margin-top: 3px;
+            font-style: italic;
+        }
+        /* 文件拖放区域样式 */
+        .drop-zone {
+            border: 2px dashed #ccc;
+            border-radius: 5px;
+            padding: 25px;
+            text-align: center;
+            margin-bottom: 10px;
+            background-color: #f9f9f9;
+            transition: border-color 0.3s, background-color 0.3s;
+        }
+        .drop-zone.active {
+            border-color: #4CAF50;
+            background-color: #f0fff0;
+        }
+        .drop-zone p {
+            margin: 0;
+            color: #666;
+            font-size: 16px;
+        }
+        
+        /* 折叠/展开功能样式 */
+        .collapsible-header {
+            cursor: pointer;
+            position: relative;
+            padding-right: 30px;
+        }
+        .collapsible-header:hover {
+            background-color: #f5f5f5;
+        }
+        .collapsible-header::after {
+            content: '▼';
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            transition: transform 0.3s;
+        }
+        .collapsible-header.collapsed::after {
+            transform: translateY(-50%) rotate(-90deg);
+        }
+        .collapsible-content {
+            transition: max-height 0.3s ease-out;
+            overflow: hidden;
+        }
+        .collapsible-content.collapsed {
+            max-height: 0;
+        }
+        
+        
+        
+        /* 分析按钮位置调整 */
+        .analyze-section {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        #analyzeBtn {
+            padding: 10px 20px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        #analyzeBtn:hover:not(:disabled) {
+            background-color: #45a049;
+        }
+        #analyzeBtn:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Android Log Analyzer Pro</h1>
+
+        <!-- 文件上传 -->
+        <div class="config-section">
+            <h3>1. 上传日志文件（支持ZIP）</h3>
+            <div id="dropZone" class="drop-zone">
+                <p>拖放文件到此处，或点击选择文件</p>
+            </div>
+            <div class="file-input-container">
+                <input type="file" id="logFiles" multiple accept=".log,.txt,.zip">
+            </div>
+            <div id="selectedFiles" class="file-name"></div>
+            
+            <!-- 开始分析按钮移动到这里 -->
+            <div class="analyze-section" style="margin-top: 15px;">
+                <button id="analyzeBtn" onclick="startAnalysis()" disabled>开始分析</button>
+                <span id="fileCount" style="color: #666; font-size: 12px;"></span>
+            </div>
+            
+            <!-- 进度条移到文件上传区域 -->
+            <div id="progressBar" class="progress-bar" style="margin-top: 10px;">
+                <div id="progressFill" class="progress-fill">0%</div>
+            </div>
+        </div>
+
+        <!-- 解析配置 -->
+        <div class="config-section">
+            <h3 class="collapsible-header" onclick="toggleCollapsible(this)">2. 解析配置（自动保存）</h3>
+            <div id="configContent" class="collapsible-content">
+                <div id="filters"></div>
+                <div class="config-buttons">
+                    <button onclick="addPrimaryRule()">+ 添加主规则</button>
+                    <button onclick="exportConfig()">导出规则</button>
+                    <button onclick="document.getElementById('importInput').click()">导入规则</button>
+                    <input type="file" id="importInput" accept=".json" onchange="importConfig(this)">
+                </div>
+            </div>
+        </div>
+
+        <!-- 分析结果 -->
+        <div class="config-section">
+            <h3>3. 分析结果</h3>
+
+            <!-- 视图切换按钮 -->
+            <div class="tab-buttons">
+                <button class="tab-button active" onclick="switchTab('categoryTab')">按规则分类</button>
+                <button class="tab-button" onclick="switchTab('chronologicalTab')">按时间顺序</button>
+            </div>
+
+            <!-- 分类视图 -->
+            <div id="categoryTab" class="tab-content active">
+                <div id="categorySummary" class="summary"></div>
+                <div id="categoryResults" class="log-results"></div>
+            </div>
+
+            <!-- 时间顺序视图 -->
+            <div id="chronologicalTab" class="tab-content">
+                <div id="chronologicalSummary" class="summary"></div>
+                <div id="chronologicalResults" class="log-results"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 导出配置模态框 -->
+    <div id="exportModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" onclick="closeModal('exportModal')">&times;</span>
+            <h3>导出规则配置</h3>
+            <p>复制以下JSON配置或下载配置文件：</p>
+            <textarea id="exportArea" readonly></textarea>
+            <button onclick="copyToClipboard()">复制到剪贴板</button>
+            <button id="downloadBtn">下载配置文件</button>
+        </div>
+    </div>
+
+<script>
+// 初始化配置
+document.addEventListener('DOMContentLoaded', () => {
+    loadConfig();
+
+    // 添加文件选择监听器，显示完整文件名
+    document.getElementById('logFiles').addEventListener('change', function() {
+        updateSelectedFiles(this.files);
+    });
+
+    // 下载按钮事件
+    document.getElementById('downloadBtn').addEventListener('click', function() {
+        const configText = document.getElementById('exportArea').value;
+        const blob = new Blob([configText], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'log-analyzer-config.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    });
+    
+    // 设置拖放区域
+    setupDropZone();
+});
+
+// 设置文件拖放功能
+function setupDropZone() {
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('logFiles');
+    
+    // 点击拖放区域触发文件选择
+    dropZone.addEventListener('click', () => {
+        fileInput.click();
+    });
+    
+    // 拖拽进入区域
+    dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.add('active');
+    });
+    
+    // 拖拽离开区域
+    dropZone.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.remove('active');
+    });
+    
+    // 放置文件
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.remove('active');
+        
+        if (e.dataTransfer.files.length > 0) {
+            // 将拖放的文件设置到文件输入框
+            fileInput.files = e.dataTransfer.files;
+            updateSelectedFiles(e.dataTransfer.files);
+        }
+    });
+}
+
+// 更新选择的文件显示
+function updateSelectedFiles(files) {
+    let fileNames = '';
+    for (let i = 0; i < files.length; i++) {
+        fileNames += files[i].name + (i < files.length - 1 ? ', ' : '');
+    }
+    document.getElementById('selectedFiles').textContent = fileNames;
+    
+    // 更新文件计数和启用分析按钮
+    const fileCount = files.length;
+    const fileCountSpan = document.getElementById('fileCount');
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    
+    if (fileCount > 0) {
+        fileCountSpan.textContent = `已选择 ${fileCount} 个文件`;
+        analyzeBtn.disabled = false;
+    } else {
+        fileCountSpan.textContent = '';
+        analyzeBtn.disabled = true;
+    }
+}
+
+// 折叠/展开功能
+function toggleCollapsible(header) {
+    const content = header.nextElementSibling;
+    const isCollapsed = content.classList.contains('collapsed');
+    
+    if (isCollapsed) {
+        content.classList.remove('collapsed');
+        header.classList.remove('collapsed');
+        content.style.maxHeight = content.scrollHeight + 'px';
+    } else {
+        content.classList.add('collapsed');
+        header.classList.add('collapsed');
+        content.style.maxHeight = '0';
+    }
+}
+
+// 配置存储
+function saveConfig() {
+    const config = {
+        filters: parseFilters(),
+        version: '1.7'
+    };
+    localStorage.setItem('logAnalyzerConfig', JSON.stringify(config));
+}
+
+function loadConfig() {
+    const saved = localStorage.getItem('logAnalyzerConfig');
+    if (saved) {
+        const config = JSON.parse(saved);
+        config.filters.forEach(filter => addPrimaryRule(filter));
+    }
+}
+
+// 导出配置
+function exportConfig() {
+    const config = {
+        filters: parseFilters(),
+        version: '1.7',
+        exportDate: new Date().toISOString()
+    };
+
+    const configText = JSON.stringify(config, null, 2);
+    document.getElementById('exportArea').value = configText;
+
+    // 显示模态框
+    document.getElementById('exportModal').style.display = 'block';
+}
+
+// 导入配置
+function importConfig(input) {
+    const file = input.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            const config = JSON.parse(e.target.result);
+
+            // 验证配置格式
+            if (!config.filters || !Array.isArray(config.filters)) {
+                alert('无效的配置文件格式');
+                return;
+            }
+
+            // 清除现有配置
+            document.getElementById('filters').innerHTML = '';
+
+            // 加载新配置
+            config.filters.forEach(filter => addPrimaryRule(filter));
+
+            alert('配置导入成功！');
+        } catch (error) {
+            alert('导入失败：' + error.message);
+        }
+
+        // 重置文件输入
+        input.value = '';
+    };
+
+    reader.readAsText(file);
+}
+
+// 复制到剪贴板
+function copyToClipboard() {
+    const exportArea = document.getElementById('exportArea');
+    exportArea.select();
+    document.execCommand('copy');
+    alert('已复制到剪贴板！');
+}
+
+// 关闭模态框
+function closeModal(modalId) {
+    document.getElementById(modalId).style.display = 'none';
+}
+
+// 切换注释显示/隐藏
+function toggleComment(btn) {
+    const container = btn.parentElement.nextElementSibling;
+    const commentInput = container.querySelector('.comment-input');
+    const hasComment = commentInput && commentInput.value && commentInput.value.trim() !== '';
+    
+    if (container.style.display === 'none' || !container.style.display) {
+        container.style.display = 'block';
+        btn.textContent = '隐藏说明';
+        btn.dataset.showComment = 'true';
+    } else {
+        container.style.display = 'none';
+        btn.textContent = '规则说明';
+        btn.dataset.showComment = 'false';
+    }
+    saveConfig();
+}
+
+// 规则操作
+function addPrimaryRule(filter = { 
+    color: '#' + Math.random().toString(16).substr(2,6),
+    name: '',
+    pattern: '',
+    comment: '',
+    showComment: false,
+    subRules: [],
+    enabled: true
+}) {
+    const div = document.createElement('div');
+    div.className = 'filter' + (filter.enabled === false ? ' disabled-filter' : '');
+    
+    // 确定是否显示注释 - 只有当有注释内容时才显示
+    const hasComment = filter.comment && filter.comment.trim() !== '';
+    const showComment = hasComment && (filter.showComment !== false);
+    
+    // 创建主规则HTML
+    const primaryRuleHtml = `
+        <div class="primary-rule">
+            <input type="checkbox" class="rule-toggle" ${filter.enabled !== false ? 'checked' : ''}>
+            <input type="color" value="${filter.color}">
+            <input type="text" placeholder="规则名称" value="${filter.name}">
+            <input type="text" placeholder="正则表达式" value="${filter.pattern}">
+            <button onclick="addSubRule(this)">+ 子规则</button>
+            <button onclick="this.closest('.filter').remove(); saveConfig()">删除</button>
+            <button class="comment-toggle" data-show-comment="${showComment}" onclick="toggleComment(this)">${showComment ? '隐藏说明' : '规则说明'}</button>
+        </div>
+    `;
+    
+    // 创建注释容器HTML
+    const commentContainerHtml = `
+        <div class="comment-container" style="${showComment ? 'display:block;' : ''}">
+            <input type="text" class="comment-input" placeholder="添加注释说明，帮助理解此规则匹配的日志含义..." value="${filter.comment || ''}">
+        </div>
+    `;
+    
+    div.innerHTML = primaryRuleHtml + commentContainerHtml + '<div class="sub-rules"></div>';
+
+    // 添加子规则
+    filter.subRules.forEach(sub => addSubRule(div.querySelector('.sub-rules'), sub));
+
+    // 添加事件监听器
+    div.querySelectorAll('input').forEach(input => input.addEventListener('change', saveConfig));
+
+    // 添加规则启用/禁用切换
+    div.querySelector('.rule-toggle').addEventListener('change', function() {
+        if (this.checked) {
+            div.classList.remove('disabled-filter');
+        } else {
+            div.classList.add('disabled-filter');
+        }
+        saveConfig();
+    });
+
+    document.getElementById('filters').appendChild(div);
+    saveConfig();
+}
+
+function addSubRule(btnOrContainer, sub = { color: '#ffff00', pattern: '', enabled: true }) {
+    const container = btnOrContainer.classList?.contains('sub-rules') ? 
+        btnOrContainer : btnOrContainer.parentElement.nextElementSibling.nextElementSibling;
+
+    const div = document.createElement('div');
+    div.className = 'sub-rule' + (sub.enabled === false ? ' disabled-filter' : '');
+    
+    // 创建子规则HTML，移除注释功能
+    const subRuleHtml = `
+        <input type="checkbox" class="rule-toggle" ${sub.enabled !== false ? 'checked' : ''}>
+        <input type="color" value="${sub.color}">
+        <input type="text" placeholder="子规则正则" value="${sub.pattern}">
+        <button onclick="this.parentElement.remove(); saveConfig()">删除</button>
+    `;
+    
+    div.innerHTML = subRuleHtml;
+
+    // 添加子规则启用/禁用切换
+    div.querySelector('.rule-toggle').addEventListener('change', function() {
+        if (this.checked) {
+            div.classList.remove('disabled-filter');
+        } else {
+            div.classList.add('disabled-filter');
+        }
+        saveConfig();
+    });
+
+    container.appendChild(div);
+    div.querySelectorAll('input').forEach(input => input.addEventListener('change', saveConfig));
+    saveConfig();
+}
+
+// 视图切换
+function switchTab(tabId) {
+    // 更新按钮状态
+    document.querySelectorAll('.tab-button').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    document.querySelector(`.tab-button[onclick="switchTab('${tabId}')"]`).classList.add('active');
+
+    // 更新内容显示
+    document.querySelectorAll('.tab-content').forEach(tab => {
+        tab.classList.remove('active');
+    });
+    document.getElementById(tabId).classList.add('active');
+}
+
+// 文件处理
+async function startAnalysis() {
+    const files = document.getElementById('logFiles').files;
+    if (files.length === 0) {
+        alert('请先选择日志文件');
+        return;
+    }
+
+    // 重置结果区域
+    document.getElementById('categoryResults').innerHTML = '';
+    document.getElementById('chronologicalResults').innerHTML = '';
+    document.getElementById('categorySummary').innerHTML = '';
+    document.getElementById('chronologicalSummary').innerHTML = '';
+
+    // 显示进度条（在文件上传区域）
+    const progressBar = document.getElementById('progressBar');
+    const progressFill = document.getElementById('progressFill');
+    progressBar.style.display = 'block';
+    progressFill.style.width = '0%';
+    progressFill.textContent = '0%';
+
+    // 禁用分析按钮
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    analyzeBtn.disabled = true;
+    analyzeBtn.textContent = '分析中...';
+
+    const results = { 
+        summary: {},
+        details: {},
+        chronological: [] 
+    };
+
+    let totalFiles = 0;
+    let processedFiles = 0;
+
+    // 计算总文件数
+    for (let file of files) {
+        if (file.name.match(/\.zip$/i)) {
+            const zip = await JSZip.loadAsync(file);
+            zip.forEach((path, entry) => {
+                if (isTargetFile(entry.name)) {
+                    totalFiles++;
+                }
+            });
+        } else if (isTargetFile(file.name)) {
+            totalFiles++;
+        }
+    }
+
+    // 处理文件
+    for (let file of files) {
+        if (file.name.match(/\.zip$/i)) {
+            await processZip(file, results, () => {
+                processedFiles++;
+                updateProgress(processedFiles, totalFiles);
+            });
+        } else if (isTargetFile(file.name)) {
+            await processLogFile(file, results);
+            processedFiles++;
+            updateProgress(processedFiles, totalFiles);
+        }
+    }
+
+    // 排序时间顺序视图的结果
+    results.chronological.sort((a, b) => a.fileIndex - b.fileIndex || a.lineNumber - b.lineNumber);
+
+    // 保存结果到全局变量，供分页功能使用
+    window.currentResults = results;
+
+    // 显示结果
+    displayResults(results);
+
+    // 恢复按钮状态
+    analyzeBtn.disabled = false;
+    analyzeBtn.textContent = '开始分析';
+
+    // 隐藏进度条
+    setTimeout(() => {
+        progressBar.style.display = 'none';
+    }, 1000);
+}
+
+// 更新进度条
+function updateProgress(current, total) {
+    const percentage = Math.round((current / total) * 100);
+    const progressFill = document.getElementById('progressFill');
+    progressFill.style.width = percentage + '%';
+    progressFill.textContent = percentage + '%';
+}
+
+async function processZip(file, results, progressCallback) {
+    const zip = await JSZip.loadAsync(file);
+    const promises = [];
+    let fileIndex = 0;
+
+    zip.forEach((path, entry) => {
+        if (isTargetFile(entry.name)) {
+            promises.push(
+                entry.async('text').then(content => {
+                    analyzeLog(content, results, entry.name, fileIndex++);
+                    if (progressCallback) progressCallback();
+                })
+            );
+        }
+    });
+
+    await Promise.all(promises);
+}
+
+function isTargetFile(filename) {
+    return /(main|applist|events)/i.test(filename);
+}
+
+// 日志分析
+async function processLogFile(file, results) {
+    const content = await readFile(file);
+    analyzeLog(content, results, file.name, 0);
+}
+
+// 修改后的日志分析逻辑
+function analyzeLog(content, results, filename, fileIndex) {
+    const filters = parseFilters();
+    const lines = content.split('\n');
+
+    lines.forEach((line, lineNumber) => {
+        filters.forEach(primaryRule => {
+            // 跳过被禁用的规则
+            if (!primaryRule.enabled) return;
+
+            try {
+                const regex = new RegExp(primaryRule.pattern);
+                // 测试整行是否匹配主规则
+                if (regex.test(line)) {
+                    // 转义HTML并处理高亮
+                    let processedLine = escapeHtml(line);
+
+                    // 先应用主规则高亮
+                    const mainMatch = line.match(regex);
+                    if (mainMatch) {
+                        processedLine = processedLine.replace(
+                            new RegExp(escapeRegex(mainMatch[0]), 'g'),
+                            `<span style="border:1px solid ${primaryRule.color}">$&</span>`
+                        );
+                    }
+
+                    // 再应用子规则高亮
+                    primaryRule.subRules.forEach(sub => {
+                        // 跳过被禁用的子规则
+                        if (!sub.enabled) return;
+
+                        try {
+                            const subRegex = new RegExp(sub.pattern, 'g');
+                            processedLine = processedLine.replace(subRegex, 
+                                `<span style="background:${sub.color}" class="highlight">$&</span>`);
+                        } catch(e) { console.error('子规则错误:', sub.pattern); }
+                    });
+
+                    // 记录结果（包含行号信息）
+                    const entry = {
+                        content: processedLine,
+                        lineNumber: lineNumber + 1,
+                        raw: line,
+                        filename: filename,
+                        ruleName: primaryRule.name,
+                        color: primaryRule.color,
+                        comment: primaryRule.showComment ? primaryRule.comment : '',
+                        fileIndex: fileIndex,
+                        id: `log-${fileIndex}-${lineNumber}`
+                    };
+
+                    // 按规则分类的结果
+                    if (!results.details[primaryRule.name]) {
+                        results.details[primaryRule.name] = {
+                            color: primaryRule.color,
+                            comment: primaryRule.showComment ? primaryRule.comment : '',
+                            count: 0,
+                            entries: []
+                        };
+                    }
+                    results.details[primaryRule.name].count++;
+                    results.details[primaryRule.name].entries.push(entry);
+                    results.summary[primaryRule.name] = (results.summary[primaryRule.name] || 0) + 1;
+
+                    // 按时间顺序的结果
+                    results.chronological.push(entry);
+                }
+            } catch(e) { console.error('主规则错误:', primaryRule.pattern); }
+        });
+    });
+}
+
+// 恢复原来的结果显示逻辑
+function displayResults(results) {
+    // 分类视图
+    const categoryContainer = document.getElementById('categoryResults');
+    const categorySummary = document.getElementById('categorySummary');
+
+    // 显示摘要（添加可点击功能）
+    let summaryHtml = '<h4>匹配摘要（点击高亮对应规则）</h4>';
+    for (const [name, count] of Object.entries(results.summary)) {
+        const color = results.details[name]?.color || '#ccc';
+        const comment = results.details[name]?.comment;
+        
+        summaryHtml += `<div class="summary-item" 
+                           data-rule="${name}" 
+                           style="border-left:4px solid ${color};padding-left:10px;margin:5px 0"
+                           onclick="highlightEntriesByRule('${name}', 'category')">
+            <strong>${name}</strong>: ${count}条
+            ${comment ? `<div class="rule-comment">${escapeHtml(comment)}</div>` : ''}
+        </div>`;
+    }
+    categorySummary.innerHTML = summaryHtml;
+
+    // 显示详细分类结果
+    for (const [name, data] of Object.entries(results.details)) {
+        const section = document.createElement('div');
+        section.id = `category-section-${name.replace(/\s+/g, '-')}`;
+
+        // 按文件分组
+        const entriesByFile = {};
+        data.entries.forEach(entry => {
+            if (!entriesByFile[entry.filename]) {
+                entriesByFile[entry.filename] = [];
+            }
+            entriesByFile[entry.filename].push(entry);
+        });
+
+        let entriesHtml = '';
+        for (const [filename, fileEntries] of Object.entries(entriesByFile)) {
+            entriesHtml += `<div class="file-header">${filename}</div>`;
+            entriesHtml += fileEntries.map(entry => `
+                <div class="log-entry" id="${entry.id}" data-rule="${entry.ruleName}">
+                    <span style="color:#666">[行号 ${entry.lineNumber}]</span>
+                    ${entry.content}
+                </div>
+            `).join('');
+        }
+
+        const commentHtml = data.comment ? `<div class="rule-comment">${escapeHtml(data.comment)}</div>` : '';
+        
+        section.innerHTML = `
+            <div style="border-left:4px solid ${data.color};padding-left:10px;margin:15px 0">
+                <h4>${name}（共${data.count}条）</h4>
+                ${commentHtml}
+                ${entriesHtml}
+            </div>
+        `;
+        categoryContainer.appendChild(section);
+    }
+
+    // 时间顺序视图
+    const chronologicalContainer = document.getElementById('chronologicalResults');
+    const chronologicalSummary = document.getElementById('chronologicalSummary');
+
+    // 显示时间顺序摘要（可点击）
+    let chrSummaryHtml = '<h4>匹配摘要（点击高亮对应规则）</h4>';
+    for (const [name, count] of Object.entries(results.summary)) {
+        const color = results.details[name]?.color || '#ccc';
+        const comment = results.details[name]?.comment;
+        
+        chrSummaryHtml += `<div class="summary-item" 
+                              data-rule="${name}" 
+                              style="border-left:4px solid ${color};padding-left:10px;margin:5px 0"
+                              onclick="highlightEntriesByRule('${name}', 'chronological')">
+            <strong>${name}</strong>: ${count}条
+            ${comment ? `<div class="rule-comment">${escapeHtml(comment)}</div>` : ''}
+        </div>`;
+    }
+    chronologicalSummary.innerHTML = chrSummaryHtml;
+
+    // 显示时间顺序结果（按文件分组）
+    if (results.chronological.length > 0) {
+        // 按文件分组
+        const entriesByFile = {};
+        results.chronological.forEach(entry => {
+            if (!entriesByFile[entry.filename]) {
+                entriesByFile[entry.filename] = [];
+            }
+            entriesByFile[entry.filename].push(entry);
+        });
+
+        for (const [filename, fileEntries] of Object.entries(entriesByFile)) {
+            const fileHeader = document.createElement('div');
+            fileHeader.className = 'file-header';
+            fileHeader.textContent = filename;
+            chronologicalContainer.appendChild(fileHeader);
+
+            const entriesContainer = document.createElement('div');
+            entriesContainer.className = 'file-entries';
+
+            fileEntries.forEach(entry => {
+                const entryDiv = document.createElement('div');
+                entryDiv.className = 'log-entry';
+                entryDiv.id = entry.id + '-chrono';
+                entryDiv.setAttribute('data-rule', entry.ruleName);
+                entryDiv.innerHTML = `
+                    <span style="color:#666">[行号 ${entry.lineNumber}]</span>
+                    <span style="color:#999">[${entry.ruleName}]</span>
+                    ${entry.content}
+                `;
+                entriesContainer.appendChild(entryDiv);
+            });
+
+            chronologicalContainer.appendChild(entriesContainer);
+        }
+    } else {
+        chronologicalContainer.innerHTML = '<div>没有找到匹配的记录</div>';
+    }
+}
+
+
+
+// 高亮指定规则的所有条目
+function highlightEntriesByRule(ruleName, viewType = 'chronological') {
+    // 确定当前视图容器
+    const container = viewType === 'category' ? 
+                      document.getElementById('categoryResults') : 
+                      document.getElementById('chronologicalResults');
+
+    // 清除所有高亮
+    container.querySelectorAll('.log-entry').forEach(entry => {
+        entry.classList.remove('highlighted-entry');
+    });
+
+    // 高亮匹配规则的条目
+    const entries = container.querySelectorAll(`.log-entry[data-rule="${ruleName}"]`);
+    entries.forEach(entry => {
+        entry.classList.add('highlighted-entry');
+    });
+
+    // 滚动到第一个匹配项
+    if (entries.length > 0) {
+        // 如果是分类视图，滚动到对应的规则区域
+        if (viewType === 'category') {
+            const section = document.getElementById(`category-section-${ruleName.replace(/\s+/g, '-')}`);
+            if (section) {
+                section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                return;
+            }
+        }
+
+        // 否则滚动到第一个匹配项
+        entries[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+}
+
+// 工具函数
+function parseFilters() {
+    return Array.from(document.querySelectorAll('.filter')).map(div => {
+        // 获取注释内容和显示状态
+        const commentInput = div.querySelector('.comment-container .comment-input');
+        const comment = commentInput ? commentInput.value : '';
+        const hasComment = comment && comment.trim() !== '';
+        const commentToggle = div.querySelector('.comment-toggle');
+        const showComment = hasComment && (commentToggle ? commentToggle.dataset.showComment === 'true' : false);
+        
+        return {
+            color: div.querySelector('input[type="color"]').value,
+            name: div.querySelector('input[type="text"]:nth-child(3)').value || '未命名规则',
+            pattern: div.querySelector('input[type="text"]:nth-child(4)').value,
+            comment: comment,
+            showComment: showComment,
+            enabled: div.querySelector('.rule-toggle').checked,
+            subRules: Array.from(div.querySelectorAll('.sub-rule')).map(subDiv => {
+                return {
+                    color: subDiv.querySelector('input[type="color"]').value,
+                    pattern: subDiv.querySelector('input[type="text"]').value,
+                    enabled: subDiv.querySelector('.rule-toggle').checked
+                };
+            })
+        };
+    });
+}
+
+
+function escapeHtml(unsafe) {
+    return unsafe
+         .replace(/&/g, "&amp;")
+         .replace(/</g, "&lt;")
+         .replace(/>/g, "&gt;")
+         .replace(/"/g, "&quot;")
+         .replace(/'/g, "&#039;");
+}
+
+function escapeRegex(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function readFile(file) {
+    return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => resolve(e.target.result);
+        reader.readAsText(file);
+    });
+}
+
+// 当用户点击模态框外部时关闭模态框
+window.onclick = function(event) {
+    const modals = document.getElementsByClassName('modal');
+    for (let i = 0; i < modals.length; i++) {
+        if (event.target == modals[i]) {
+            modals[i].style.display = 'none';
+        }
+    }
+};
+</script>
+</body>
+</html>
